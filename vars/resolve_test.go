@@ -327,6 +327,31 @@ func TestResolveCallsRandomPerExpression(t *testing.T) {
 	}
 }
 
+// Object fields are evaluated in the order of their keys, not in the random
+// order of map iteration: otherwise the same seed would give the values to
+// different fields from run to run.
+func TestResolveObjectInKeyOrder(t *testing.T) {
+	value := map[string]any{
+		"d": "{{random.int(4, 4)}}",
+		"b": "{{random.int(2, 2)}}",
+		"a": "{{random.int(1, 1)}}",
+		"c": map[string]any{"y": "{{random.int(32, 32)}}", "x": "{{random.int(31, 31)}}"},
+	}
+	want := []string{"int[1 1]", "int[2 2]", "int[31 31]", "int[32 32]", "int[4 4]"}
+
+	// Map iteration order changes between iterations, so one lucky pass
+	// would prove nothing.
+	for i := 0; i < 20; i++ {
+		r, rnd := testResolver()
+		if _, err := r.Resolve(value); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(rnd.calls, want) {
+			t.Fatalf("calls = %v, want %v", rnd.calls, want)
+		}
+	}
+}
+
 // Variables are looked up through the scope chain, nearest first.
 func TestResolveUsesScopeChain(t *testing.T) {
 	root := vars.NewScope()

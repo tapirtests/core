@@ -3,6 +3,8 @@ package vars
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -57,7 +59,11 @@ func (r Resolver) resolve(value any, at string) (any, error) {
 		return out, nil
 	case map[string]any:
 		out := make(map[string]any, len(v))
-		for key, item := range v {
+		// Keys in a fixed order: random.* calls consume one stream, so the
+		// order of evaluation decides which field gets which value, and the
+		// same seed must give the same data.
+		for _, key := range slices.Sorted(maps.Keys(v)) {
+			item := v[key]
 			resolved, err := r.resolve(item, at+Segment{Field: key}.String())
 			if err != nil {
 				return nil, err
