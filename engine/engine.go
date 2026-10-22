@@ -38,4 +38,24 @@ type runner struct {
 	// baseURL is the base address of the API, already resolved.
 	baseURL     string
 	stepTimeout time.Duration
+
+	// active holds the groups on the way from the root to the group being
+	// run, to catch a group nested in itself.
+	active map[*model.Group]bool
 }
+
+// enter marks a group as being on the current way down the tree. It reports
+// false if the group is already there: the tree has a cycle.
+func (r *runner) enter(g *model.Group) bool {
+	if r.active[g] {
+		return false
+	}
+	if r.active == nil {
+		r.active = make(map[*model.Group]bool)
+	}
+	r.active[g] = true
+	return true
+}
+
+// leave undoes enter once the group is done.
+func (r *runner) leave(g *model.Group) { delete(r.active, g) }

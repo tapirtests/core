@@ -63,9 +63,7 @@ func (r *runner) runScenario(ctx context.Context, group *vars.Scope, groupPath s
 	res.Steps = make([]*report.Step, 0, len(def.Steps))
 	for _, step := range def.Steps {
 		if stopped {
-			skipped := newStepResult(step)
-			skipped.Status = report.Skipped
-			res.Steps = append(res.Steps, skipped)
+			res.Steps = append(res.Steps, skippedStep(step))
 			continue
 		}
 		stepRes := r.runStep(ctx, local, step)
@@ -82,6 +80,19 @@ func (r *runner) runScenario(ctx context.Context, group *vars.Scope, groupPath s
 		}
 	}
 	return finishScenario(res, start)
+}
+
+// skipScenario records a scenario call that does not run, with its steps,
+// so the report shows everything that was planned.
+func (r *runner) skipScenario(call model.ScenarioCall) *report.Scenario {
+	res := &report.Scenario{Alias: call.GetAlias(), ScenarioID: string(call.ScenarioID), Status: report.Skipped}
+	if def := r.project.Scenarios[call.ScenarioID]; def != nil {
+		res.Steps = make([]*report.Step, len(def.Steps))
+		for i, step := range def.Steps {
+			res.Steps[i] = skippedStep(step)
+		}
+	}
+	return res
 }
 
 func finishScenario(res *report.Scenario, start time.Time) *report.Scenario {

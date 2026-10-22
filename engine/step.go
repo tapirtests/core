@@ -33,6 +33,13 @@ func newStepResult(step model.Step) *report.Step {
 	return res
 }
 
+// skippedStep records a step that does not run.
+func skippedStep(step model.Step) *report.Step {
+	res := newStepResult(step)
+	res.Status = report.Skipped
+	return res
+}
+
 // runStep runs one step in the scope of its scenario.
 func (r *runner) runStep(ctx context.Context, local vars.Resolver, step model.Step) *report.Step {
 	start := time.Now()
