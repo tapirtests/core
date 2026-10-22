@@ -73,7 +73,9 @@ func (g *Group) Rollup() Status {
 }
 
 // Rollup computes the status and the summary of the run from its tree,
-// which must be rolled up already, and returns the status.
+// which must be rolled up already, and returns the status. A run with an
+// Error of its own is Error whatever its tree says: a canceled run may have
+// nothing failed in it, only skipped.
 func (r *Run) Rollup() Status {
 	r.Summary = Summary{}
 	switch {
@@ -85,6 +87,9 @@ func (r *Run) Rollup() Status {
 		r.Summary.addScenario(r.Scenario, false)
 	default:
 		r.Status = Passed
+	}
+	if r.Error != "" {
+		r.Status = Error
 	}
 	return r.Status
 }

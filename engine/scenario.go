@@ -36,10 +36,16 @@ func streamKey(groupPath, alias string) string {
 //     stops the scenario, and the remaining steps are skipped;
 //  3. compute the outputs and save them into the group scope. A failed
 //     scenario saves nothing.
-func (r *runner) runScenario(ctx context.Context, group *vars.Scope, groupPath string, call model.ScenarioCall) *report.Scenario {
+//
+// If ctx is canceled between steps, the scenario stops with an error: it
+// did not finish.
+func (r *runner) runScenario(ctx context.Context, group *vars.Scope, groupPath string, section Section, call model.ScenarioCall) *report.Scenario {
 	start := time.Now()
 	alias := call.GetAlias()
 	res := &report.Scenario{Alias: alias, ScenarioID: string(call.ScenarioID)}
+	at := Event{Path: groupPath, Section: section, Alias: alias}
+	r.emit(at.with(ScenarioStarted))
+	defer func() { r.emit(at.with(ScenarioFinished, res)) }()
 
 	def := r.project.Scenarios[call.ScenarioID]
 	if def == nil {
@@ -62,11 +68,19 @@ func (r *runner) runScenario(ctx context.Context, group *vars.Scope, groupPath s
 	stopped := err != nil
 	res.Steps = make([]*report.Step, 0, len(def.Steps))
 	for _, step := range def.Steps {
+		if !stopped && ctx.Err() != nil {
+			res.Error = canceled
+			stopped = true
+		}
 		if stopped {
 			res.Steps = append(res.Steps, skippedStep(step))
 			continue
 		}
+		stepAt := at
+		stepAt.StepID = newStepResult(step).ID
+		r.emit(stepAt.with(StepStarted))
 		stepRes := r.runStep(ctx, local, step)
+		r.emit(stepAt.with(StepFinished, stepRes))
 		res.Steps = append(res.Steps, stepRes)
 		stopped = stepRes.Failed()
 	}

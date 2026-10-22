@@ -77,8 +77,12 @@ func (d *Duration) UnmarshalJSON(data []byte) error {
 // Run is the result of one run.
 type Run struct {
 	Status Status `json:"status"`
+	// Error is a problem of the run itself, outside its tree: it was
+	// canceled, or the target could not be prepared.
+	Error string `json:"error,omitempty"`
 	// Target is what was run: a group path ("/root", "/root/products") or a
-	// scenario ID for an isolated run of a scenario.
+	// scenario call, the path of its group and its alias
+	// ("/root/products:productLifecycle"), for an isolated run of a scenario.
 	Target string `json:"target"`
 	// Isolated tells that the target ran without its parent groups.
 	Isolated bool `json:"isolated,omitempty"`
@@ -89,8 +93,9 @@ type Run struct {
 	Duration   Duration  `json:"durationMs"`
 	Summary    Summary   `json:"summary"`
 
-	// Root is the tree of group results, from the root group down to the
-	// target; nil for an isolated run of a scenario.
+	// Root is the tree of group results: from the root group down to the
+	// target, or the target group alone for an isolated run of a group; nil
+	// for an isolated run of a scenario.
 	Root *Group `json:"root,omitempty"`
 	// Scenario is the result of an isolated run of a scenario.
 	Scenario *Scenario `json:"scenario,omitempty"`

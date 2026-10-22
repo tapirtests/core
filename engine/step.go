@@ -117,9 +117,12 @@ func (r *runner) runRequest(ctx context.Context, local vars.Resolver, call *mode
 	cancel()
 	if err != nil {
 		var perr *protocol.Error
-		if errors.As(err, &perr) && perr.Kind == protocol.ErrTimeout {
+		switch {
+		case errors.As(err, &perr) && perr.Kind == protocol.ErrTimeout:
 			fail("timeout: no response within %v", timeout)
-		} else {
+		case errors.As(err, &perr) && perr.Kind == protocol.ErrCanceled:
+			fail("%s while waiting for the response", canceled)
+		default:
 			fail("%v", err)
 		}
 		return

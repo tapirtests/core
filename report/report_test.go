@@ -268,6 +268,14 @@ func TestRunOK(t *testing.T) {
 	}
 }
 
+// An error of the run itself makes it Error even if its tree is fine.
+func TestRunRollupWithError(t *testing.T) {
+	run := &report.Run{Error: "the run was canceled", Root: &report.Group{Status: S}}
+	if got := run.Rollup(); got != E || run.OK() {
+		t.Errorf("status = %s, OK() = %v; want error, not OK", got, run.OK())
+	}
+}
+
 // A tear-down failure alone does not fail the run, but it is visible.
 func TestTearDownFailureDoesNotFailTheRun(t *testing.T) {
 	root := &report.Group{

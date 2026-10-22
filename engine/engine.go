@@ -15,6 +15,7 @@
 package engine
 
 import (
+	"context"
 	"time"
 
 	"github.com/tapirtests/core/model"
@@ -38,6 +39,20 @@ type runner struct {
 	// baseURL is the base address of the API, already resolved.
 	baseURL     string
 	stepTimeout time.Duration
+	observer    Observer
+
+	// tearDown is the context of TearDown sections: it is not canceled with
+	// the run, so cleanup still happens after a cancellation, but it ends a
+	// tear-down timeout after the run was canceled. nil means the context of
+	// the run.
+	tearDown context.Context
+
+	// values are the values the user gave for an isolated run, and
+	// isolatedPath the group whose variables they override. They are stored
+	// in the top scope; the initial variables of that group with the same
+	// names are not computed, so the user's values win.
+	values       map[string]any
+	isolatedPath string
 
 	// active holds the groups on the way from the root to the group being
 	// run, to catch a group nested in itself.
@@ -59,3 +74,15 @@ func (r *runner) enter(g *model.Group) bool {
 
 // leave undoes enter once the group is done.
 func (r *runner) leave(g *model.Group) { delete(r.active, g) }
+
+// tearDownContext returns the context for the TearDown of a group.
+func (r *runner) tearDownContext(ctx context.Context) context.Context {
+	if r.tearDown != nil {
+		return r.tearDown
+	}
+	return ctx
+}
+
+// canceled is the error of a scenario or a run that was stopped by a
+// cancellation.
+const canceled = "the run was canceled"

@@ -562,20 +562,7 @@ func TestGroupBrokenTree(t *testing.T) {
 // The real example project runs from the root: the tokens of the root Setup
 // reach the scenarios of /root/products, the product ID reaches its TearDown.
 func TestGroupValidProject(t *testing.T) {
-	product := testutil.JSON(`{"id": 57, "name": "Phone", "price": 412}`)
-	d := testutil.NewFakeDriver().
-		On("login", testutil.Answer{Func: func(req *protocol.Request) testutil.Answer {
-			return testutil.Reply(200, map[string]any{"token": req.Inputs["body.username"].(string) + "-token"})
-		}}).
-		On("createProduct", testutil.Answer{Func: func(req *protocol.Request) testutil.Answer {
-			if req.Inputs["auth.bearer"] == nil {
-				return testutil.Reply(401, testutil.JSON(`{"message": "no token"}`))
-			}
-			return testutil.Reply(201, product)
-		}}).
-		On("getProduct", testutil.Reply(200, product)).
-		On("deleteProduct", testutil.Reply(403, nil), testutil.Reply(204, nil), testutil.Reply(404, nil))
-
+	d := shopDriver()
 	g := runTree(testutil.ValidProject(), d)
 
 	checkReport(t, g,

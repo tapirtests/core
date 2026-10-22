@@ -35,15 +35,19 @@ import (
 //     whatever happened to its siblings;
 //  4. TearDown, always once Setup has started: every scenario runs, even
 //     after one has failed.
+//
+// When ctx is canceled, nothing new starts: what has not run yet is
+// skipped, and the TearDown sections still run, with their own context.
 func (r *runner) runGroup(ctx context.Context, parent *vars.Scope, g *model.Group, path string, rest []*model.Group) *report.Group {
 	start := time.Now()
 	res := &report.Group{Name: g.Name, Path: path}
+	r.emit(Event{Kind: GroupStarted, Path: path})
 
 	// A group inside itself would recurse forever; the validator rejects
 	// such a tree, the engine must not hang on it either.
 	if !r.enter(g) {
 		res.Error = cycleError(path)
-		return finishGroup(res, start)
+		return r.finishGroup(res, start)
 	}
 	defer r.leave(g)
 
@@ -51,11 +55,11 @@ func (r *runner) runGroup(ctx context.Context, parent *vars.Scope, g *model.Grou
 	if err := r.initVars(scope, parent, g, path); err != nil {
 		res.Error = err.Error()
 		r.skipContent(res, g, path, rest)
-		return finishGroup(res, start)
+		return r.finishGroup(res, start)
 	}
 
 	var ok bool
-	res.Setup, ok = r.runSection(ctx, scope, path, g.Setup, true)
+	res.Setup, ok = r.runSection(ctx, scope, path, SectionSetup, g.Setup, true)
 
 	if len(rest) > 0 {
 		next := rest[0]
@@ -66,7 +70,7 @@ func (r *runner) runGroup(ctx context.Context, parent *vars.Scope, g *model.Grou
 		}
 	} else {
 		if ok {
-			res.Main, ok = r.runSection(ctx, scope, path, g.Main.Scenarios, true)
+			res.Main, ok = r.runSection(ctx, scope, path, SectionMain, g.Main.Scenarios, true)
 		} else {
 			res.Main = r.skipSection(g.Main.Scenarios)
 		}
@@ -74,7 +78,7 @@ func (r *runner) runGroup(ctx context.Context, parent *vars.Scope, g *model.Grou
 			switch {
 			case child == nil:
 				res.Groups = append(res.Groups, emptyGroup(path, i))
-			case ok:
+			case ok && ctx.Err() == nil:
 				// A failed nested group does not stop its siblings.
 				res.Groups = append(res.Groups, r.runGroup(ctx, scope, child, childPath(path, child), nil))
 			default:
@@ -83,13 +87,18 @@ func (r *runner) runGroup(ctx context.Context, parent *vars.Scope, g *model.Grou
 		}
 	}
 
-	res.TearDown, _ = r.runSection(ctx, scope, path, g.TearDown, false)
-	return finishGroup(res, start)
+	if ctx.Err() != nil {
+		// What is left skipped is not a success.
+		res.Error = canceled
+	}
+	res.TearDown, _ = r.runSection(r.tearDownContext(ctx), scope, path, SectionTearDown, g.TearDown, false)
+	return r.finishGroup(res, start)
 }
 
-func finishGroup(res *report.Group, start time.Time) *report.Group {
+func (r *runner) finishGroup(res *report.Group, start time.Time) *report.Group {
 	res.Duration = report.Duration(time.Since(start))
 	res.Rollup()
+	r.emit(Event{Kind: GroupFinished, Path: res.Path, Group: res})
 	return res
 }
 
@@ -111,6 +120,9 @@ func emptyGroup(path string, i int) *report.Group {
 // parent groups, env and random, but not the other variables of its own
 // group, so the order in which they are written does not matter. The random
 // stream of the group is keyed by its path.
+//
+// In an isolated run, the variables of the target group that the user gave
+// values for are not computed: the user's values, in the top scope, win.
 func (r *runner) initVars(scope, parent *vars.Scope, g *model.Group, path string) error {
 	if len(g.Vars) == 0 {
 		return nil
@@ -119,6 +131,9 @@ func (r *runner) initVars(scope, parent *vars.Scope, g *model.Group, path string
 	values := make(map[string]any, len(g.Vars))
 	// Names in a fixed order: random.* calls consume one stream.
 	for _, name := range slices.Sorted(maps.Keys(g.Vars)) {
+		if _, given := r.values[name]; given && path == r.isolatedPath {
+			continue
+		}
 		value, err := resolver.Resolve(g.Vars[name])
 		if err != nil {
 			return fmt.Errorf("variable %q: %w", name, err)
@@ -134,22 +149,23 @@ func (r *runner) initVars(scope, parent *vars.Scope, g *model.Group, path string
 // runSection runs the scenario calls of a section in order and reports
 // whether all of them succeeded. With stopOnFailure, a failed scenario
 // stops the section and the rest is skipped (Setup, Main); without it,
-// every scenario runs (TearDown).
-func (r *runner) runSection(ctx context.Context, scope *vars.Scope, path string, calls []model.ScenarioCall, stopOnFailure bool) ([]*report.Scenario, bool) {
+// every scenario runs (TearDown). Once ctx is canceled, the rest of the
+// section is skipped and the section does not count as succeeded.
+func (r *runner) runSection(ctx context.Context, scope *vars.Scope, path string, section Section, calls []model.ScenarioCall, stopOnFailure bool) ([]*report.Scenario, bool) {
 	results := make([]*report.Scenario, 0, len(calls))
 	ok := true
 	for _, call := range calls {
-		if !ok && stopOnFailure {
+		if ctx.Err() != nil || !ok && stopOnFailure {
 			results = append(results, r.skipScenario(call))
 			continue
 		}
-		res := r.runScenario(ctx, scope, path, call)
+		res := r.runScenario(ctx, scope, path, section, call)
 		results = append(results, res)
 		if res.Status.IsFailure() {
 			ok = false
 		}
 	}
-	return results, ok
+	return results, ok && ctx.Err() == nil
 }
 
 func (r *runner) skipSection(calls []model.ScenarioCall) []*report.Scenario {

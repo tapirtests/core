@@ -374,7 +374,7 @@ func TestScenarioRandomStreams(t *testing.T) {
 		r := newRunner(p, d)
 		r.random = random.New(seed)
 		for _, alias := range aliases {
-			r.runScenario(context.Background(), vars.NewScope(), groupPath, call(alias))
+			r.runScenario(context.Background(), vars.NewScope(), groupPath, SectionMain, call(alias))
 		}
 		got := make(map[string]any)
 		for i, alias := range aliases {

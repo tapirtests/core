@@ -52,7 +52,7 @@ func groupScope() *vars.Scope {
 }
 
 func runCall(r *runner, group *vars.Scope, call model.ScenarioCall) *report.Scenario {
-	return r.runScenario(context.Background(), group, "/root/products", call)
+	return r.runScenario(context.Background(), group, "/root/products", SectionMain, call)
 }
 
 // lifecycleDriver answers the steps of productLifecycle as a correct API
