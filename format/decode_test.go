@@ -19,7 +19,7 @@ import (
 )
 
 func TestLoadAndRunItems(t *testing.T) {
-	project, diagnostics, err := format.Load("testdata/items.tapir.json")
+	project, diagnostics, err := format.Load("../../test-apis/test-api/tapir.json")
 	if err != nil || diagnostics.HasErrors() {
 		t.Fatalf("load: %v, diagnostics: %v", err, diagnostics)
 	}
@@ -36,7 +36,7 @@ func TestLoadAndRunItems(t *testing.T) {
 		On("createItem", testutil.Reply(201, testutil.JSON(`{"id":"42","name":"Desk lamp"}`))).
 		On("getItem", testutil.Reply(200, testutil.JSON(`{"id":"42","name":"Desk lamp"}`))).
 		On("deleteItem", testutil.Reply(204, nil))
-	run, err := engine.Run(t.Context(), project, engine.Options{Drivers: protocol.NewRegistry(driver)})
+	run, err := engine.Run(t.Context(), project, engine.Options{Drivers: protocol.NewRegistry(driver), Target: "/root/with-setup"})
 	if err != nil || run.Status != report.Passed {
 		t.Fatalf("run: %+v, error: %v", run, err)
 	}

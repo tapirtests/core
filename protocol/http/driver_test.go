@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -156,39 +158,42 @@ func TestRunItemsFile(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var mu sync.Mutex
 			var calls []string
-			mux := http.NewServeMux()
-			record := func(path string) {
+			created := 0
+			exists := false
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				mu.Lock()
 				defer mu.Unlock()
-				calls = append(calls, path)
-			}
-			mux.HandleFunc("POST /items", func(w http.ResponseWriter, r *http.Request) {
-				record("create")
+				calls = append(calls, r.Method+" "+r.URL.Path)
 				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(201)
-				io.WriteString(w, `{"id":"42","name":"Desk lamp"}`)
-			})
-			mux.HandleFunc("GET /items/42", func(w http.ResponseWriter, r *http.Request) {
-				record("get")
-				w.Header().Set("Content-Type", "application/json")
-				if failMain {
-					io.WriteString(w, `{"name":"Unexpected"}`)
-					return
+				switch {
+				case r.Method == "POST" && r.URL.Path == "/items":
+					created++
+					exists = true
+					w.WriteHeader(201)
+					fmt.Fprintf(w, `{"id":"%d","name":"Desk lamp"}`, created)
+				case r.URL.Path != "/items/"+strconv.Itoa(created) || !exists:
+					w.WriteHeader(404)
+				case r.Method == "GET":
+					if failMain && created == 2 {
+						io.WriteString(w, `{"name":"Unexpected"}`)
+						return
+					}
+					io.WriteString(w, `{"name":"Desk lamp"}`)
+				case r.Method == "DELETE":
+					exists = false
+					w.WriteHeader(204)
+				default:
+					w.WriteHeader(405)
 				}
-				io.WriteString(w, `{"name":"Desk lamp"}`)
-			})
-			mux.HandleFunc("DELETE /items/42", func(w http.ResponseWriter, r *http.Request) {
-				record("delete")
-				w.WriteHeader(204)
-			})
-			server := httptest.NewServer(mux)
+			}))
 			defer server.Close()
-			data, err := os.ReadFile(filepath.Join("..", "..", "format", "testdata", "items.tapir.json"))
+			path := filepath.Join("..", "..", "..", "test-apis", "test-api", "tapir.json")
+			data, err := os.ReadFile(path)
 			if err != nil {
 				t.Fatal(err)
 			}
 			data = []byte(strings.Replace(string(data), "http://127.0.0.1:8080", server.URL, 1))
-			project, diagnostics := format.Decode(data, "items.tapir.json")
+			project, diagnostics := format.Decode(data, path)
 			if diagnostics.HasErrors() {
 				t.Fatal(diagnostics)
 			}
@@ -196,10 +201,19 @@ func TestRunItemsFile(t *testing.T) {
 			if err != nil || result.Status != status {
 				t.Fatalf("run: %+v, error: %v", result, err)
 			}
+			want := []string{"POST /items", "GET /items/1", "DELETE /items/1",
+				"POST /items", "GET /items/2", "DELETE /items/2"}
+			wantCleanupStatus := 204
+			if !failMain {
+				want = append(want, "GET /items/2", "DELETE /items/2")
+				wantCleanupStatus = 404
+			}
+			cleanup := result.Root.Groups[1].TearDown[0].Steps[0]
 			mu.Lock()
 			defer mu.Unlock()
-			if !reflect.DeepEqual(calls, []string{"create", "get", "delete"}) {
-				t.Fatalf("calls: %v", calls)
+			if !reflect.DeepEqual(calls, want) || exists || cleanup.Status != report.Passed ||
+				cleanup.Response == nil || cleanup.Response.Status != wantCleanupStatus {
+				t.Fatalf("calls: %v; item exists: %t; cleanup: %+v", calls, exists, cleanup)
 			}
 		})
 	}
