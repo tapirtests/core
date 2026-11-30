@@ -28,9 +28,9 @@ func ValidProject() *model.Project {
 		Name:          "shop-e2e",
 		BaseURL:       "{{env.BASE_URL}}",
 		Spec: model.SpecRef{
-			Type: "swagger2",
-			Path: "tapir.spec.json",
-			Hash: "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+			Type:   "swagger2",
+			Source: "./openapi.json",
+			Hash:   "sha256:0000000000000000000000000000000000000000000000000000000000000000",
 		},
 		SecuritySchemes: map[string]*model.SecurityScheme{
 			"bearer": {
@@ -118,8 +118,8 @@ func scenarios() map[model.ScenarioID]*model.ScenarioDef {
 			Name:        "Log in",
 			Description: "Log in and return an access token",
 			Inputs: []model.Param{
-				{Name: "username", Required: true},
-				{Name: "password", Required: true},
+				{Name: "username"},
+				{Name: "password"},
 			},
 			Outputs: []model.Output{{Name: "token", Value: "{{token}}"}},
 			Steps: []model.Step{
@@ -140,8 +140,8 @@ func scenarios() map[model.ScenarioID]*model.ScenarioDef {
 			Name:        "Product lifecycle",
 			Description: "Seller creates a product, buyer reads it but cannot delete it, seller deletes it",
 			Inputs: []model.Param{
-				{Name: "sellerToken", Required: true},
-				{Name: "userToken", Required: true},
+				{Name: "sellerToken"},
+				{Name: "userToken"},
 			},
 			Outputs: []model.Output{{Name: "productId", Value: "{{productId}}"}},
 			Steps: []model.Step{
@@ -156,7 +156,7 @@ func scenarios() map[model.ScenarioID]*model.ScenarioDef {
 					Extract: map[string]string{"productId": "$.body.id"},
 					Expect: []model.Assertion{
 						status(201),
-						{Target: model.TargetBody, Path: "$.name", Op: model.OpEquals, Value: "Phone"},
+						{Path: "$.body.name", Op: model.OpEquals, Value: "Phone"},
 					},
 				},
 				&model.RequestCall{
@@ -168,8 +168,8 @@ func scenarios() map[model.ScenarioID]*model.ScenarioDef {
 					},
 					Expect: []model.Assertion{
 						status(200),
-						{Target: model.TargetBody, Path: "$.id", Op: model.OpEquals, Value: "{{productId}}"},
-						{Target: model.TargetDuration, Op: model.OpLt, Value: json.Number("500")},
+						{Path: "$.body.id", Op: model.OpEquals, Value: "{{productId}}"},
+						{Path: "$.duration", Op: model.OpLt, Value: json.Number("500")},
 					},
 				},
 				&model.RequestCall{
@@ -207,7 +207,7 @@ func scenarios() map[model.ScenarioID]*model.ScenarioDef {
 					},
 					Expect: []model.Assertion{
 						status(401),
-						{Target: model.TargetBody, Path: "$.message", Op: model.OpExists},
+						{Path: "$.body.message", Op: model.OpExists},
 					},
 				},
 			},
@@ -217,8 +217,8 @@ func scenarios() map[model.ScenarioID]*model.ScenarioDef {
 			Name:        "Clean up a product",
 			Description: "Delete a product if it still exists",
 			Inputs: []model.Param{
-				{Name: "sellerToken", Required: true},
-				{Name: "productId", Required: true},
+				{Name: "sellerToken"},
+				{Name: "productId"},
 			},
 			Steps: []model.Step{
 				&model.RequestCall{
@@ -229,7 +229,7 @@ func scenarios() map[model.ScenarioID]*model.ScenarioDef {
 						"path.id":     "{{productId}}",
 					},
 					Expect: []model.Assertion{
-						{Target: model.TargetStatus, Op: model.OpIn, Value: []any{json.Number("204"), json.Number("404")}},
+						{Path: "$.status", Op: model.OpIn, Value: []any{json.Number("204"), json.Number("404")}},
 					},
 				},
 			},
@@ -286,9 +286,9 @@ func root() *model.Group {
 
 func status(code int) model.Assertion {
 	return model.Assertion{
-		Target: model.TargetStatus,
-		Op:     model.OpEquals,
-		Value:  json.Number(strconv.Itoa(code)),
+		Path:  "$.status",
+		Op:    model.OpEquals,
+		Value: json.Number(strconv.Itoa(code)),
 	}
 }
 
