@@ -31,6 +31,7 @@ const (
 
 	// BaseURL
 	V0200 diag.Code = "V0200" // baseUrl is empty
+	V0201 diag.Code = "V0201" // baseUrl contains a non-env template
 
 	// Spec. The spec is optional (a project may consist of custom requests
 	// only), but if any of its fields is set, all of them must be set.

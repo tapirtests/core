@@ -5,6 +5,7 @@ import (
 
 	"github.com/tapirtests/core/diag"
 	"github.com/tapirtests/core/model"
+	"github.com/tapirtests/core/vars"
 )
 
 // supportedVersion is the only tapir.json format version this core reads.
@@ -36,7 +37,18 @@ func (v *validator) validateProject() {
 	if v.p.BaseURL == "" {
 		v.errorf(V0200, diag.Root.Key("baseUrl"), "base URL is required")
 	}
-	v.validateTemplates(v.p.BaseURL, diag.Root.Key("baseUrl"))
+	baseURL := diag.Root.Key("baseUrl")
+	v.validateTemplates(v.p.BaseURL, baseURL)
+	for _, occurrence := range vars.Scan(v.p.BaseURL) {
+		if occurrence.Err != nil {
+			continue
+		}
+		for _, expression := range occurrence.Template.Exprs() {
+			if expression.Kind != vars.ExprEnv {
+				v.errorf(V0201, baseURL, "base URL only supports env templates, got {{%s}}", expression)
+			}
+		}
+	}
 
 	v.validateSpec()
 	v.validateSecuritySchemes()

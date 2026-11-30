@@ -11,7 +11,7 @@ import (
 //
 // The contract is fixed: a call may pass only the declared inputs, and the
 // result is described by Responses. Protocol-specific details (method, path)
-// live in Operation. Expectations are not part of the definition — they are
+// live in Operation. Expectations are not part of the definition ? they are
 // set by each RequestCall.
 type RequestDef struct {
 	ID          RequestID              // identifier
@@ -67,6 +67,11 @@ type InputField struct {
 // it is used by response validation, the validator and the generator.
 // An empty Schema means the type is not documented.
 type Schema json.RawMessage
+
+// UnmarshalJSON keeps the schema as JSON without interpreting its keywords.
+func (s *Schema) UnmarshalJSON(data []byte) error {
+	return (*json.RawMessage)(s).UnmarshalJSON(data)
+}
 
 // RequestID identifies a RequestDef: the operationId from the specification,
 // or "METHOD /path" when the operation has none.
